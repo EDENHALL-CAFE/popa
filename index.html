@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Campo Vectorial AR Completo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  
+  <!-- A-Frame -->
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <!-- AR.js para integración AR con cámara -->
+  <script src="https://cdn.rawgit.com/jeromeetienne/ar.js/1.7.2/aframe/build/aframe-ar.min.js"></script>
+  
+  <style>
+    html, body, a-scene {
+      width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+      background-color: black;
+      font-family: Arial, sans-serif;
+      user-select: none;
+    }
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      background-color: #154360;
+      color: white;
+      padding: 10px 15px;
+      font-size: 18px;
+      font-weight: bold;
+      text-align: center;
+      z-index: 1000;
+    }
+    #formula {
+      position: fixed;
+      top: 50px; left: 0; right: 0;
+      background-color: #2980b9;
+      color: white;
+      padding: 8px 15px;
+      font-size: 16px;
+      text-align: center;
+      z-index: 1000;
+    }
+    #message {
+      position: fixed;
+      bottom: 8px; left: 0; right: 0;
+      color: #ddd;
+      font-size: 14px;
+      text-align: center;
+      pointer-events: none;
+      user-select: none;
+      z-index: 1000;
+    }
+  </style>
+
+  <script>
+    // Componente para ejes coordenados XYZ con etiquetas
+    AFRAME.registerComponent('coordenadas-ejes', {
+      init: function () {
+        const sceneObj = this.el.object3D;
+        const length = 3;
+
+        const crearEje = (dirVec, color) => {
+          const mat = new THREE.LineBasicMaterial({ color });
+          const points = [new THREE.Vector3(0, 0, 0), dirVec.clone().multiplyScalar(length)];
+          const geom = new THREE.BufferGeometry().setFromPoints(points);
+          return new THREE.Line(geom, mat);
+        };
+
+        const ejeXpos = crearEje(new THREE.Vector3(1, 0, 0), 0xff0000);
+        const ejeXneg = crearEje(new THREE.Vector3(-1, 0, 0), 0xff0000);
+        sceneObj.add(ejeXpos);
+        sceneObj.add(ejeXneg);
+
+        const ejeYpos = crearEje(new THREE.Vector3(0, 1, 0), 0x00ff00);
+        const ejeYneg = crearEje(new THREE.Vector3(0, -1, 0), 0x00ff00);
+        sceneObj.add(ejeYpos);
+        sceneObj.add(ejeYneg);
+
+        const ejeZpos = crearEje(new THREE.Vector3(0, 0, 1), 0x0000ff);
+        const ejeZneg = crearEje(new THREE.Vector3(0, 0, -1), 0x0000ff);
+        sceneObj.add(ejeZpos);
+        sceneObj.add(ejeZneg);
+
+        // Etiquetas 3D para cada eje usando Three.FontLoader
+        const loader = new THREE.FontLoader();
+        loader.load('https://cdn.jsdelivr.net/npm/three@0.142.0/examples/fonts/helvetiker_regular.typeface.json', font => {
+          const crearTexto = (text, pos, color) => {
+            const geomText = new THREE.TextGeometry(text, {
+              font: font,
+              size: 0.25,
+              height: 0.03,
+              curveSegments: 5
+            });
+            const matText = new THREE.MeshBasicMaterial({color});
+            const meshText = new THREE.Mesh(geomText, matText);
+            meshText.position.copy(pos);
+            sceneObj.add(meshText);
+          };
+
+          crearTexto('X', new THREE.Vector3(length + 0.3, 0, 0), 0xff0000);
+          crearTexto('Y', new THREE.Vector3(0, length + 0.3, 0), 0x00ff00);
+          crearTexto('Z', new THREE.Vector3(0, 0, length + 0.3), 0x0000ff);
+        });
+      }
+    });
+    
+    // Componente para crear el campo vectorial con flechas
+    AFRAME.registerComponent('campo-vectorial', {
+      schema: { pasos: { type: 'int', default: 7 } },
+      init: function () {
+        this.crearCampo();
+        // Rotación automática lenta
+        this.el.setAttribute('animation', {
+          property: 'rotation',
+          to: '0 360 0',
+          dur: 40000,
+          loop: true,
+          easing: 'linear'
+        });
+      },
+      crearCampo: function () {
+        const pasos = this.data.pasos;
+        const stepSize = 4 / (pasos - 1);
+        const maxFlecha = 0.3;
+        const grupo = new THREE.Group();
+
+        for(let i=0; i < pasos; i++){
+          for(let j=0; j < pasos; j++){
+            for(let k=0; k < pasos; k++){
+              const x = -2 + i*stepSize;
+              const y = -2 + j*stepSize;
+              const z = -2 + k*stepSize;
+
+              // F(x,y,z) = (x+2y)i + (yz+1)j + (x - y)k
+              const vx = x + 2*y;
+              const vy = y*z + 1;
+              const vz = x - y;
+
+              const vector = new THREE.Vector3(vx, vy, vz);
+              const len = vector.length();
+
+              if(len < 0.01) continue;
+
+              const origen = new THREE.Vector3(x, y, z);
+
+              vector.normalize();
+
+              const color = new THREE.Color();
+              const intensidad = Math.min(len / 8, 1);
+              color.setHSL(0.6 - 0.1*intensidad, 1, 0.5);
+
+              const longFlecha = Math.min(len * 0.05, maxFlecha);
+
+              const arrow = new THREE.ArrowHelper(
+                vector,
+                origen,
+                longFlecha,
+                color.getHex(),
+                0.1*longFlecha,
+                0.05*longFlecha
+              );
+
+              grupo.add(arrow);
+            }
+          }
+        }
+        this.el.object3D.add(grupo);
+      }
+    });
+
+    // Para rotar manualmente con toque (desactivar si quieres solo rotación automática)
+    AFRAME.registerComponent('rotar-tactil', {
+      init: function(){
+        let rotando = false;
+        let lastX = 0;
+        
+        this.el.sceneEl.canvas.style.touchAction = 'none';
+        this.el.addEventListener('touchstart', e =>{
+          rotando = true;
+          lastX = e.touches[0].clientX;
+        });
+        this.el.addEventListener('touchmove', e =>{
+          if(rotando){
+            let dx = e.touches[0].clientX - lastX;
+            this.el.object3D.rotation.y += dx * 0.01;
+            lastX = e.touches[0].clientX;
+          }
+        });
+        this.el.addEventListener('touchend', e =>{
+          rotando = false;
+        });
+      }
+    });
+
+    // Ajusta escala y posición para que se vea completo en móvil
+    AFRAME.registerComponent('ajustar-pos-escala', {
+      init: function(){
+        const el = this.el;
+        const ajustar = () => {
+          const w = window.innerWidth;
+          if(w <= 600){
+            el.setAttribute('scale', '1.6 1.6 1.6');
+            el.setAttribute('position', '0 0 -6');
+          } else if(w <= 900){
+            el.setAttribute('scale', '2 2 2');
+            el.setAttribute('position', '0 0 -7');
+          } else {
+            el.setAttribute('scale', '2.5 2.5 2.5');
+            el.setAttribute('position', '0 0 -8');
+          }
+        };
+        window.addEventListener('resize', ajustar);
+        ajustar();
+      }
+    });
+  </script>
+</head>
+<body>
+
+  <div id="header">Campo Vectorial AR</div>
+  <div id="formula">F(x,y,z) = (x+2y) i + (yz+1) j + (x - y) k</div>
+  <div id="message">Mueve tu móvil para ver todo el campo vectorial desde diferentes ángulos</div>
+
+  <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;" vr-mode-ui="enabled: false">
+    <!-- Cámara fija en origen -->
+    <a-entity camera position="0 0 0"></a-entity>
+
+    <!-- Contenedor del campo vectorial y ejes -->
+    <a-entity ajustar-pos-escala rotar-tactil rotation="0 0 0">
+
+      <a-entity campo-vectorial="pasos:7"></a-entity>    
+      <a-entity coordenadas-ejes></a-entity>
+
+    </a-entity>
+  </a-scene>
+
+</body>
+</html>
